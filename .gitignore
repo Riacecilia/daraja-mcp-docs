@@ -221,3 +221,10 @@ __marimo__/
 
 # DS Store - kept returning 
 .DS_Store
+
+# Ignore local Antigravity CLI settings containing machine-specific file paths (e.g., /Users/laptopname/...)
+.agents/ 
+
+# Ignore Python's compiled cache folders, which Python recreates automatically on any machine
+__pycache__/
+
