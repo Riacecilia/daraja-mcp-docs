@@ -4,6 +4,14 @@ from fastmcp import FastMCP
 # Import Path so Pythin can find folders and files on my computer
 from pathlib import Path
 
+# Import base64 so Python can encode strings into Base64
+import base64
+
+# Import datetime and ZoneInfo
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+
 # Point to the 'daraja docs' folder
 DOCS_FOLDER = Path(__file__).parent / "daraja_docs"
 
@@ -47,7 +55,7 @@ def get_daraja_doc(doc_name: str) -> str:
     - error_codes
     - mpesa_express_callback
     - mpesa_express_query
-    - mpes_express_request
+    - mpesa_express_request
     """
 
     # Clean up the input (remove spaces, make lowercase, remove '.md' if added)
@@ -62,6 +70,44 @@ def get_daraja_doc(doc_name: str) -> str:
 
     # Read the Markdown file as plain text and send it back to the AI
     return file_path.read_text(encoding="utf-8")
+
+# Registering the generating stk password tool
+@mcp.tool()
+def generate_stk_password(
+    shortcode: str, 
+    passkey: str, 
+    timestamp: str = "", 
+) -> dict:
+    """Generate the Base64 password and EAT timestamp required for an STK Push request. """
+    # Remove any accidental spaces from inputs
+    clean_shortcode= shortcode.strip()
+    clean_passkey = passkey.strip()
+    clean_timestamp = timestamp.strip()
+
+    # If no timestamp is provided, generate one in East Africa time (UTC+3)
+    if clean_timestamp == "":
+        eat_timezone = ZoneInfo("Africa/Nairobi")
+        now_in_eat = datetime.now(eat_timezone)
+        clean_timestamp = now_in_eat.strftime("%Y%m%d%H%M%S")
+
+    # Combine the three parts in the exact order Daraja requires
+    raw_string = clean_shortcode + clean_passkey + clean_timestamp
+
+    # Convert the text string into raw bytes (required before Base64 encoding)
+    raw_bytes = raw_string.encode("utf-8")
+
+    # Encode the bytes into Base64 bytes
+    encoded_bytes = base64.b64encode(raw_bytes)
+
+    # Convert the Base64 bytes back into a normal readable string
+    password = encoded_bytes.decode("utf-8")
+
+    # Returns both values clearly, ready for developers to paste in the request payload
+    return{
+        "Password": password, 
+        "Timestamp": clean_timestamp, 
+        "Timezone": "Africa/Nairobi (EAT/UTC+3)", 
+    }
 
 # Start the MCP server only when this file is run directly
 if __name__ == "__main__":
