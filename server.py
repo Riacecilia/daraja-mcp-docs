@@ -109,6 +109,48 @@ def generate_stk_password(
         "Timezone": "Africa/Nairobi (EAT/UTC+3)", 
     }
 
+# Register tool 4: lookup_error_code
+@mcp.tool()
+def lookup_error_code(code:str)-> str:
+    """Look up the meaning, root cause and remediation for a Daraja ResultCode or errorCode."""
+    
+    # Clean up the input by removing spaces and converting to uppercase
+    clean_code = code.strip().upper()
+
+    # Reject empty input with a helpful message
+    if clean_code == "":
+        return "Please provide a ResultCode or errorCode (for example: '1032' or '500.001.1001')."
+
+    # Build the path to the error_codes.md file 
+    error_doc_path = DOCS_FOLDER / "error_codes.md"
+
+    # Read all lines from error_codes.md
+    content = error_doc_path.read_text(encoding= "utf-8")
+    lines = content.splitlines()
+
+    #Build the exact Markdown table cell pattern used in the docs
+    target_cell= f"| **{clean_code}** |"
+
+    #Search each line in the file for an exact match 
+    matched_rows = []
+    for line in lines:
+        if line.strip().upper().startswith(target_cell):
+            matched_rows.append(line.strip())
+
+    # If a match was found, return the Markdown table heade + the matching rows
+    if matched_rows:
+        header = "| Code | Meaning | Root Cause | Remediation |\n| :--- | :--- | :--- | :--- |"
+        rows_text = "\n".join(matched_rows)
+        return f"{header}\n{rows_text}"
+
+    # If the code is not in error_codes.md, return a clear refusal instead of guessing
+    return (
+        f"Code '{code}' was not found in daraja_docs/error_codes.md reference. "
+        "Do not guess its meaning—let the developer know this code is not in the current documentation "
+        "and advise them to submit a request to the documentation team to have it verified and added."
+    )
+
 # Start the MCP server only when this file is run directly
 if __name__ == "__main__":
     mcp.run()
+
