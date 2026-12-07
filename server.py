@@ -84,11 +84,33 @@ def generate_stk_password(
     clean_passkey = passkey.strip()
     clean_timestamp = timestamp.strip()
 
+    # Reject empty credentials
+    if clean_shortcode == "" or clean_passkey == "":
+        return {"error": "Both 'shortcode' and 'passkey' are required and cannot be empty."}
+    
     # If no timestamp is provided, generate one in East Africa time (UTC+3)
     if clean_timestamp == "":
         eat_timezone = ZoneInfo("Africa/Nairobi")
         now_in_eat = datetime.now(eat_timezone)
         clean_timestamp = now_in_eat.strftime("%Y%m%d%H%M%S")
+    else:
+        # Validate custom timestamp matches strict format YYYYMMDDSS
+        if len(clean_timestamp) != 14 or not clean_timestamp.isdigit():
+            return {
+                "error": (
+                    f"Invalid timestamp '{timestamp}'. "
+                    "Expected 14 digit EAT format YYYYMMDDSS (for example: '20261207143000'). "
+                )
+            }
+        try:
+            datetime.strptime(clean_timestamp, "%Y%m%d%H%M%S")
+        except ValueError:
+            return {
+                "error": (
+                    f"Invalid calendar date/time in timestamp '{timestamp}'. "
+                    "Expected valid YYYYMMDDSS."
+                )
+            }
 
     # Combine the three parts in the exact order Daraja requires
     raw_string = clean_shortcode + clean_passkey + clean_timestamp
