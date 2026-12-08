@@ -11,8 +11,8 @@ FIELDNAMES = [
     "category", 
     "question", 
     "expected_ground_truth",
-    "safaricom_zuri_response",
-    "safaricom_zuri_score", 
+    "safaricom_daraja_response",
+    "safaricom_daraja_score", 
     "mcp_agent_response", 
     "mcp_score", 
     "notes", 
@@ -101,8 +101,8 @@ def main()-> None:
         for item in GOLDEN_QUESTIONS:
             row = {
                 **item, 
-                "safaricom_zuri_response": "", 
-                "safaricom_zuri_score": "", 
+                "safaricom_daraja_response": "", 
+                "safaricom_daraja_score": "", 
                 "mcp_agent_response": "",
                 "mcp_score": "", 
                 "notes": "", 
