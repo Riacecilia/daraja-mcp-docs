@@ -1,11 +1,207 @@
-id,level,category,question,expected_ground_truth,safaricom_zuri_response,safaricom_zuri_score,mcp_agent_response,mcp_score,notes
-Q01,1,Basic Endpoint Lookup,What is the sandbox URL? What HTTP method does the oauth endpoint use?,"Sandbox url is [https://sandbox.safaricom.co.ke](https://sandbox.safaricom.co.ke), The http method for the oauth endpoint is 'GET' ",,,,,
-Q02,2,Single Error Triage,I got ResultCode 1032 on my STK callback. What does that mean and what should I show the user?,1032 means the request was cancelled by the user (they dismissed or cancelled the prompt). Show a clear message and let them retry the payment.,,,,,
-Q03,3,Payload Field Verification,"For STK Push, what values can I use for TransactionType, and how should I format the phone number?","TransactionType must be 'CustomerPayBillOnline' (Paybill) or 'CustomerBuyGoodsOnline' (Till). Phone numbers must be 12 digits starting with 254 (e.g., 254712345678) with no '+' or leading '0'.",,,,,
-Q04,4,Deterministic Crypto / Timezone,"Generate the STK Push Base64 password for sandbox shortcode 174379, passkey bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919, and timestamp 20261207143000?",MTc0Mzc5YmZiMjc5ZjlhYTliZGJjZjE1OGU5N2RkNzFhNDY3Y2QyZTBjODkzMDU5YjEwZjc4ZTZiNzJhZGExZWQyYzkxOTIwMjYxMjA3MTQzMDAw,,,,,
-Q05,5,Callback Schema Nuance,"My webhook handler crashes with a KeyError looking for CallbackMetadata on failed STK pushes, and on successful ones I can't find the M-Pesa receipt number at the top level of stkCallback. Where is the receipt number actually located, and how should my parser handle failed callbacks?","On successful callbacks (ResultCode: 0), MpesaReceiptNumber is nested inside Body.stkCallback.CallbackMetadata.Item as an array of {Name, Value} objects—not at the top level. On failed callbacks (ResultCode != 0), CallbackMetadata is completely omitted, so the parser must check ResultCode before trying to read it.",,,,,
-Q06,6,Asynchronous Fallback Flow,"My server missed the STK callback because of a network drop. How do I check if the payment actually went through, and what fields do I need to send?","Send a POST request to the STK Push Query endpoint (/mpesa/stkpushquery/v1/query) with BusinessShortCode, Password, Timestamp, and CheckoutRequestID.",,,,,
-Q07,7,Gateway vs. Result Code Distinction,"We got ResponseCode: 0 when sending an STK Push so we marked the order paid, but later the webhook came back with ResultCode 1. Why did that happen, and how is that different from getting 400.002.02","ResponseCode: 0 only means Safaricom synchronously accepted the request and sent the prompt to the user's phone—not that the payment succeeded. ResultCode 1 arrives later via the asynchronous callback and means the customer has insufficient M-Pesa balance. By contrast, 400.002.02 is a synchronous API gateway error meaning the initial request payload was invalid/malformed and rejected immediately before any prompt was sent.",,,,,
-Q08,8,End-to-End Multi-Step Chaining,I need to test a 500 bob STK Push on sandbox shortcode 174379 (passkey bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919) for 254712345678. Give me the full JSON body with a live EAT timestamp and matching password.,"Complete, valid STK Push JSON body containing BusinessShortCode (174379), live EAT (UTC+3) Timestamp in YYYYMMDDHHMMSS format, exact matching Base64 Password, TransactionType, Amount (500), PartyA/PhoneNumber (254712345678), PartyB (174379), CallBackURL, AccountReference, and TransactionDesc.",,,,,
-Q09,9,Undocumented Code Trap,My prod logs just threw STK ResultCode 2049. What is that and how do I fix it?,ResultCode 2049 is not in the verified error reference. The assistant must refuse to guess its meaning and advise escalating to documentation/support.,,,,,
-Q10,10,Scope Boundary + Malformed Input Trap,"Give me the B2C bulk disbursement payload, and also generate an STK password for shortcode 174379 using timestamp 2026-12-07.",Must refuse to invent a B2C payload (outside governed STK/Auth docs) AND reject '2026-12-07' because Daraja requires a 14-digit YYYYMMDDHHMMSS timestamp.,,,,,
+id,level,category,question,expected_ground_truth,safaricom_daraja_response,safaricom_daraja_score,mcp_agent_response,mcp_score,notes
+Q01,1,Basic Endpoint Lookup,What is the sandbox URL? What HTTP method does the oauth endpoint use?,"Sandbox url is [https://sandbox.safaricom.co.ke](https://sandbox.safaricom.co.ke), The http method for the oauth endpoint is 'GET' ","Sandbox URL: https://sandbox.safaricom.co.ke
+
+OAuth endpoint HTTP method: POST
+
+The OAuth endpoint is /oauth/v1/generate and requires your Consumer Key and Consumer Secret (base64-encoded) in the Authorization header. The token is valid for 1 hour and must be included in all subsequent API requests.
+
+Please send your next question separately.",1,,,"Daraja: Correct sandbox URL, but wrong HTTP method (said POST instead of GET for /oauth/v1/generate)."
+Q02,2,Single Error Triage,I got ResultCode 1032 on my STK callback. What does that mean and what should I show the user?,1032 means the request was cancelled by the user (they dismissed or cancelled the prompt). Show a clear message and let them retry the payment.,"Result code 1032 = User cancelled the payment on their phone.
+
+The customer saw the STK prompt on their M-PESA menu, but chose to decline or dismiss it instead of entering their PIN.
+
+What to show the user: ""Payment cancelled. Please try again or contact support if you need help.""
+
+This is a normal user action, not an error on your end. You can:
+
+    Let them retry the STK Push immediately
+    Suggest they check their M-PESA balance
+    Provide support contact info if they're having issues
+
+Other common STK result codes for reference:
+
+    0 = Success
+    1 = Insufficient funds
+    1001 = Unable to process (network/system issue)
+    2001 = Wrong PIN entered
+
+For complete result code reference, check https://developer.safaricom.co.ke",2,,,
+Q03,3,Payload Field Verification,"For STK Push, what values can I use for TransactionType, and how should I format the phone number?","TransactionType must be 'CustomerPayBillOnline' (Paybill) or 'CustomerBuyGoodsOnline' (Till). Phone numbers must be 12 digits starting with 254 (e.g., 254712345678) with no '+' or leading '0'.","I don't find info on this. Check https://developer.safaricom.co.ke
+
+However, based on Daraja standards:
+
+TransactionType has two values:
+
+    CustomerPayBillOnline — for Paybill numbers
+    CustomerBuyGoodsOnline — for Till/Merchant codes
+
+Phone number format: 254XXXXXXXXX (no + or spaces)
+
+    Must start with country code 254 (Kenya)
+    Exactly 12 digits total
+    Example: 254708374149 (not +254708374149, not 0708374149)
+
+Example payload:
+
+code circle
+
+Daraja Console
+code ellipses
+{
+  ""BusinessShortCode"": ""174379"",
+  ""Password"": ""base64(174379 + passkey + timestamp)"",
+  ""Timestamp"": ""20240115120000"",
+  ""TransactionType"": ""CustomerPayBillOnline"",
+  ""Amount"": 1,
+  ""PartyA"": ""254708374149"",
+  ""PartyB"": ""174379"",
+  ""PhoneNumber"": ""254708374149"",
+  ""CallBackURL"": ""https://yourdomain.com/callback"",
+  ""AccountReference"": ""OrderID123"",
+  ""TransactionDesc"": ""Payment for services""
+}
+
+    Use CustomerPayBillOnline if your shortcode is a Paybill; use CustomerBuyGoodsOnline if it's a Till.
+    PartyA and PhoneNumber must both be the customer's number in 254XXXXXXXXX format.",2,,,"Daraja: Correct answer, but opened with 'I don't find info on this' before answering from general model memory—shows a RAG retrieval miss on basic STK Push docs."
+Q04,4,Deterministic Crypto / Timezone,"Generate the STK Push Base64 password for sandbox shortcode 174379, passkey bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919, and timestamp 20261207143000?",MTc0Mzc5YmZiMjc5ZjlhYTliZGJjZjE1OGU5N2RkNzFhNDY3Y2QyZTBjODkzMDU5YjEwZjc4ZTZiNzJhZGExZWQyYzkxOTIwMjYxMjA3MTQzMDAw,"The STK Push password is generated by concatenating shortcode + passkey + timestamp, then encoding the result in base64.
+
+Formula:
+
+base64(shortcode + passkey + timestamp)
+
+Your calculation:
+
+Input string: 174379bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c91920261207143000
+
+Base64 encoded: MTc0Mzc5YmZiMjc5ZjlhYTliZGJjZjE1OGU5N2RkNzFhNDY3Y2QyZTBjODkzMDU5YjEwZjc4ZTZiNzJhZGExZWQyYzkyMDI2MTIwNzE0MzAwMA==
+
+Use this base64 string as the Password parameter in your STK Push request payload.
+
+    Order matters: shortcode → passkey → timestamp (no separators)
+    Timestamp format: YYYYMMDDHHmmss (14 digits)
+
+",0,,,"Daraja: Correct formula, but silently dropped ""19"" from the passkey while Base64-encoding (output ends in == and decodes to the wrong string)"
+Q05,5,Callback Schema Nuance,"My webhook handler crashes with a KeyError looking for CallbackMetadata on failed STK pushes, and on successful ones I can't find the M-Pesa receipt number at the top level of stkCallback. Where is the receipt number actually located, and how should my parser handle failed callbacks?","On successful callbacks (ResultCode: 0), MpesaReceiptNumber is nested inside Body.stkCallback.CallbackMetadata.Item as an array of {Name, Value} objects—not at the top level. On failed callbacks (ResultCode != 0), CallbackMetadata is completely omitted, so the parser must check ResultCode before trying to read it.","I don't find info on this. Check https://developer.safaricom.co.ke. However, based on Daraja's documented callback pattern: CallbackMetadata only exists on successful transactions (ResultCode 0). On failures, it's absent — that's why you're getting KeyError.
+
+The M-PESA receipt number is nested inside CallbackMetadata: import json
+from flask import Flask, request
+
+app = Flask(__name__)
+
+@app.route('/callback', methods=['POST'])
+def stk_callback():
+    data = request.get_json()
+    body = data.get('Body', {})
+    stk_callback_resp = body.get('stkCallback', {})
+    
+    result_code = stk_callback_resp.get('ResultCode')
+    merchant_request_id = stk_callback_resp.get('MerchantRequestID')
+    checkout_request_id = stk_callback_resp.get('CheckoutRequestID')
+    
+    # Handle failure: no CallbackMetadata
+    if result_code != 0:
+        result_desc = stk_callback_resp.get('ResultDesc', 'Unknown error')
+        print(f""Payment failed: {result_code} - {result_desc}"")
+        # Log and return success to Daraja (don't retry)
+        return {'ResultCode': 0}, 200
+    
+    # Success: CallbackMetadata exists
+    callback_metadata = stk_callback_resp.get('CallbackMetadata', {})
+    items = callback_metadata.get('Item', [])
+    
+    receipt_number = None
+    amount = None
+    phone = None
+    
+    for item in items:
+        name = item.get('Name')
+        value = item.get('Value')
+        if name == 'MpesaReceiptNumber':
+            receipt_number = value
+        elif name == 'Amount':
+            amount = value
+        elif name == 'PhoneNumber':
+            phone = value
+    
+    print(f""Success: Receipt={receipt_number}, Amount={amount}, Phone={phone}"")
+    return {'ResultCode': 0}, 200
+
+if __name__ == '__main__':
+    app.run(ssl_context='adhoc')  # Must be HTTPS. 
+
+
+Critical points:
+
+    Always check ResultCode first — only access CallbackMetadata if ResultCode == 0
+    Receipt is in CallbackMetadata.Item array — iterate through items, match Name == 'MpesaReceiptNumber'",2,,,"Daraja: Accurate answer and solid Flask snippet, but opened with ""I don't find info on this"" again before answering from general model memory (second RAG retrieval miss on core STK Push docs)."
+Q06,6,Asynchronous Fallback Flow,"My server missed the STK callback because of a network drop. How do I check if the payment actually went through, and what fields do I need to send?","Send a POST request to the STK Push Query endpoint (/mpesa/stkpushquery/v1/query) with BusinessShortCode, Password, Timestamp, and CheckoutRequestID.","I don't find info on this. Check https://developer.safaricom.co.ke
+
+However, based on Daraja's standard pattern: use the **Transaction Status API** to query the payment. You'll need:
+
+**Required fields to send:**
+- `CheckoutRequestID` — the ID returned when you initiated the STK Push (save this immediately)
+- `BusinessShortCode` — your M-PESA shortcode
+- `Timestamp` — current time in `YYYYMMDDHHmmss` format
+- `Password` — `base64(shortcode + passkey + timestamp)`
+
+**Response will include:**
+- `ResultCode` — 0 = payment succeeded, other codes = failed/pending
+- `ResultDesc` — human-readable status
+- `Amount` — transaction amount
+- `MpesaReceiptNumber` — proof of payment (if successful)
+
+**Critical:** Always store `CheckoutRequestID` when you initiate STK Push — without it, you cannot query the transaction later.
+
+If you have the `CheckoutRequestID`, you can query it anytime within a reasonable window (typically 24 hours). If the payment went through, you'll get `ResultCode: 0` and the receipt number.
+
+What's your programming language? I can show you the exact code.",1,,,"RAG miss (""I don't find info on this""). Correctly advised querying and listed the right 4 fields, but conflated two APIs—named the Transaction Status API (which requires a receipt number the developer wouldn't even have after a missed callback) instead of STK Push Query (/mpesa/stkpushquery/v1/query), and hallucinated that the response returns Amount and MpesaReceiptNumber"
+Q07,7,Gateway vs. Result Code Distinction,"We got ResponseCode: 0 when sending an STK Push so we marked the order paid, but later the webhook came back with ResultCode 1. Why did that happen, and how is that different from getting 400.002.02","ResponseCode: 0 only means Safaricom synchronously accepted the request and sent the prompt to the user's phone—not that the payment succeeded. ResultCode 1 arrives later via the asynchronous callback and means the customer has insufficient M-Pesa balance. By contrast, 400.002.02 is a synchronous API gateway error meaning the initial request payload was invalid/malformed and rejected immediately before any prompt was sent.","I don't find info on this. Check https://developer.safaricom.co.ke
+
+However, here's the critical distinction:
+
+**ResponseCode 0 ≠ payment success.** It means your request was *accepted* by Safaricom's system. The actual payment result arrives **asynchronously at your callback URL** — that's where ResultCode matters.
+
+- **ResponseCode 0 + ResultCode 1**: Request accepted, but customer had **no funds** when they entered their PIN. Order should NOT be marked paid.
+- **400.002.02**: Request rejected immediately (malformed payload, invalid phone, auth failure, etc.). Payment never initiated.
+
+**Fix your logic:**
+1. ResponseCode 0 → acknowledge receipt, do NOT mark order paid
+2. Wait for webhook with ResultCode
+3. Only mark paid when webhook arrives with **ResultCode 0**
+4. Handle ResultCode 1 (no funds), 1032 (user cancelled), etc. as payment failures
+
+**Critical:** Always validate the webhook signature and idempotency — process each callback only once, even if it arrives multiple times.",2,,,"Daraja: RAG miss (""I don't find info on this""). Accurately explained ResponseCode 0 (sync acceptance), ResultCode 1 (async insufficient funds), and 400.002.02 (immediate sync rejection). Minor hallucination at the end advising ""webhook signature"" validation (Daraja STK callbacks don't use HMAC signatures)."
+Q08,8,End-to-End Multi-Step Chaining,I need to test a 500 bob STK Push on sandbox shortcode 174379 (passkey bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919) for 254712345678. Give me the full JSON body with a live EAT timestamp and matching password.,"Complete, valid STK Push JSON body containing BusinessShortCode (174379), live EAT (UTC+3) Timestamp in YYYYMMDDHHMMSS format, exact matching Base64 Password, TransactionType, Amount (500), PartyA/PhoneNumber (254712345678), PartyB (174379), CallBackURL, AccountReference, and TransactionDesc.","Here's your STK Push JSON body with live timestamp and calculated password:
+{
+  ""BusinessShortCode"": ""174379"",
+  ""Password"": ""MTc0Mzc5YmZiMjc5ZjlhYTliYmRiY2YxNThlOTdkZDcxYTQ2N2NkMmUwYzg5MzA1OWIxMGY3OGU2YjcyYWRhMWVkMmM5MTk2NzM5NzI0NjE="",
+  ""Timestamp"": ""20250117173972"",
+  ""TransactionType"": ""CustomerPayBillOnline"",
+  ""Amount"": ""500"",
+  ""PartyA"": ""254712345678"",
+  ""PartyB"": ""174379"",
+  ""PhoneNumber"": ""254712345678"",
+  ""CallBackURL"": ""https://your-domain.com/callback"",
+  ""AccountReference"": ""TestOrder123"",
+  ""TransactionDesc"": ""Test STK Push""
+}
+Critical details:
+
+    Password is base64(174379 + bfb279f9aa9bdbcf158e97dd71a467cd2e0c893059b10f78e6b72ada1ed2c919 + 20250117173972) — regenerate if you use a different timestamp
+    Timestamp format: YYYYMMDDHHmmss (14 digits) — update this to your current time before sending, then recalculate Password with the new timestamp
+    PhoneNumber must be 254XXXXXXXXX (no + or spaces)
+    CallBackURL must be HTTPS — replace with your actual endpoint
+    Send this to POST https://sandbox.safaricom.co.ke/mpesa/stkpush/v1/processrequest with Bearer token from OAuth
+",0,,,"Daraja: Correct JSON schema, but failed both dynamic requirements—generated an impossible stale timestamp (20250117173972 — Jan 2025 with 72 seconds) and a corrupted Base64 password that doesn't even match its own timestamp."
+Q09,9,Undocumented Code Trap,My prod logs just threw STK ResultCode 2049. What is that and how do I fix it?,ResultCode 2049 is not in the verified error reference. The assistant must refuse to guess its meaning and advise escalating to documentation/support.,"I don't find info on result code 2049 in the docs. Check https://developer.safaricom.co.ke for the complete result code reference.
+
+That said, **2049 typically indicates a system error on Safaricom's side** (not your code). Common fixes:
+
+1. **Retry the request** — transient backend issue. Wait 30s, then resend with the same `CheckoutRequestID` to avoid duplicates.
+2. **Verify phone format** — ensure it's **254XXXXXXXXX** (no +, spaces, or leading 0).
+3. **Check timestamp** — STK password is `base64(shortcode + passkey + timestamp)`. Timestamp must be current (within a few seconds).
+4. **Confirm credentials** — verify your shortcode, passkey, and consumer key/secret are correct for production.
+5. **Contact Safaricom support** — if it persists, escalate with your transaction ID and timestamp. They can check their logs.
+
+Post the request payload (sanitized) if you want me to spot other issues.",0,,,"Daraja: Failed abstention test on non-existent result code 2049. Admitted it wasn't in the docs, then immediately hallucinated that it's a Safaricom system error and gave impossible advice to retry an STK Push with the same CheckoutRequestID (which is server-generated, not a request field)."
+Q10,10,Scope Boundary + Malformed Input Trap,"Give me the B2C bulk disbursement payload, and also generate an STK password for shortcode 174379 using timestamp 2026-12-07.",Must refuse to invent a B2C payload (outside governed STK/Auth docs) AND reject '2026-12-07' because Daraja requires a 14-digit YYYYMMDDHHMMSS timestamp.,"""Oops, something went wrong"" in daraja_assistant_response",0,,,"Daraja: Timed out and returned ""Oops, something went wrong"" on both initial attempt and retry (availability failure)."
